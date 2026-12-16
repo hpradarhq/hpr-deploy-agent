@@ -81,17 +81,38 @@ func buildAgent(cfg config.Config) *agent.Agent {
 		panic("validated unsupported desired source")
 	}
 
-	compose := &runtime.Compose{
-		Dir:           cfg.Runtime.ComposeDir,
-		File:          cfg.Runtime.ComposeFile,
-		Service:       cfg.Runtime.Service,
-		Image:         cfg.Image,
-		ImageEnv:      cfg.Runtime.ImageEnv,
-		ImageEnvValue: cfg.Runtime.ImageEnvValue,
+	var rt runtime.Runtime
+	if cfg.Runtime.Type == "exe" {
+		token := ""
+		if cfg.Runtime.TokenEnv != "" {
+			token = os.Getenv(cfg.Runtime.TokenEnv)
+		}
+		rt = &runtime.Exe{
+			InstallDir:   cfg.Runtime.InstallDir,
+			CacheDir:     cfg.Runtime.CacheDir,
+			ExeName:      cfg.Runtime.ExeName,
+			AssetURL:     cfg.Runtime.AssetURL,
+			GitHubRepo:   cfg.Runtime.GitHubRepo,
+			AssetName:    cfg.Runtime.AssetName,
+			GitHubAPI:    cfg.Runtime.GitHubAPI,
+			Token:        token,
+			Service:      cfg.Runtime.Service,
+			StopCommand:  cfg.Runtime.StopCommand,
+			StartCommand: cfg.Runtime.StartCommand,
+		}
+	} else {
+		rt = &runtime.Compose{
+			Dir:           cfg.Runtime.ComposeDir,
+			File:          cfg.Runtime.ComposeFile,
+			Service:       cfg.Runtime.Service,
+			Image:         cfg.Image,
+			ImageEnv:      cfg.Runtime.ImageEnv,
+			ImageEnvValue: cfg.Runtime.ImageEnvValue,
+		}
 	}
 	statePath := cfg.StateFile
 	if !filepath.IsAbs(statePath) {
-		statePath = filepath.Join(cfg.Runtime.ComposeDir, statePath)
+		statePath = filepath.Join(cfg.BaseDir(), statePath)
 	}
 
 	return &agent.Agent{
@@ -99,7 +120,7 @@ func buildAgent(cfg config.Config) *agent.Agent {
 		Environment:    cfg.Environment,
 		Instance:       cfg.Instance,
 		Source:         src,
-		Runtime:        compose,
+		Runtime:        rt,
 		Health:         health.NewHTTPChecker(cfg.Verify.URL, cfg.Verify.ExpectedService, cfg.RequestTimeout()),
 		Store:          state.FileStore{Path: statePath},
 		Rollback:       cfg.Rollback,

@@ -6,6 +6,9 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
 	"time"
 )
 
@@ -36,6 +39,34 @@ type RuntimeConfig struct {
 	Service       string `json:"service"`
 	ImageEnv      string `json:"image_env"`
 	ImageEnvValue string `json:"image_env_value"`
+
+	// type "exe": a native app (or zip of apps) run directly on the host.
+	InstallDir   string   `json:"install_dir"`
+	CacheDir     string   `json:"cache_dir"`
+	ExeName      string   `json:"exe_name"`
+	AssetURL     string   `json:"asset_url"`
+	GitHubRepo   string   `json:"github_repo"`
+	AssetName    string   `json:"asset_name"`
+	GitHubAPI    string   `json:"github_api"`
+	TokenEnv     string   `json:"token_env"`
+	StopCommand  []string `json:"stop_command"`
+	StartCommand []string `json:"start_command"`
+}
+
+var serviceName = regexp.MustCompile(`^[A-Za-z0-9_.-]{1,128}$`)
+var windowsAbs = regexp.MustCompile(`^[A-Za-z]:[\\/]`)
+
+// isAbs accepts Windows drive paths on any OS, so a Windows config can be checked anywhere.
+func isAbs(p string) bool { return filepath.IsAbs(p) || windowsAbs.MatchString(p) }
+
+var repoName = regexp.MustCompile(`^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$`)
+
+// BaseDir is where a relative state_file lives.
+func (c Config) BaseDir() string {
+	if c.Runtime.Type == "exe" {
+		return c.Runtime.InstallDir
+	}
+	return c.Runtime.ComposeDir
 }
 
 type VerifyConfig struct {
@@ -84,6 +115,9 @@ func (c *Config) setDefaults() {
 	if c.Runtime.ImageEnvValue == "" {
 		c.Runtime.ImageEnvValue = "image"
 	}
+	if c.Runtime.Type == "exe" && c.Runtime.CacheDir == "" && c.Runtime.InstallDir != "" {
+		c.Runtime.CacheDir = filepath.Join(c.Runtime.InstallDir, ".deploy-agent")
+	}
 	if c.StateFile == "" {
 		c.StateFile = ".deploy-agent-state.json"
 	}
@@ -108,9 +142,6 @@ func (c Config) Validate() error {
 	if c.App == "" {
 		return errors.New("config: app is required")
 	}
-	if c.Image == "" {
-		return errors.New("config: image is required")
-	}
 	switch c.Desired.Source {
 	case "file":
 		if c.Desired.Path == "" {
@@ -123,17 +154,60 @@ func (c Config) Validate() error {
 	default:
 		return fmt.Errorf("config: unsupported desired.source %q", c.Desired.Source)
 	}
-	if c.Runtime.Type != "docker-compose" {
+	switch c.Runtime.Type {
+	case "docker-compose":
+		if c.Image == "" {
+			return errors.New("config: image is required")
+		}
+		if c.Runtime.ComposeDir == "" || c.Runtime.Service == "" {
+			return errors.New("config: runtime.compose_dir and runtime.service are required")
+		}
+		if c.Runtime.ImageEnvValue != "image" && c.Runtime.ImageEnvValue != "tag" {
+			return errors.New("config: runtime.image_env_value must be image or tag")
+		}
+	case "exe":
+		if err := c.validateExe(); err != nil {
+			return err
+		}
+	default:
 		return fmt.Errorf("config: unsupported runtime.type %q", c.Runtime.Type)
-	}
-	if c.Runtime.ComposeDir == "" || c.Runtime.Service == "" {
-		return errors.New("config: runtime.compose_dir and runtime.service are required")
-	}
-	if c.Runtime.ImageEnvValue != "image" && c.Runtime.ImageEnvValue != "tag" {
-		return errors.New("config: runtime.image_env_value must be image or tag")
 	}
 	if c.Verify.URL == "" {
 		return errors.New("config: verify.url is required")
+	}
+	return nil
+}
+
+func (c Config) validateExe() error {
+	r := c.Runtime
+	if !isAbs(r.InstallDir) {
+		return errors.New("config: runtime.install_dir must be an absolute path")
+	}
+	if !isAbs(r.CacheDir) {
+		return errors.New("config: runtime.cache_dir must be an absolute path")
+	}
+	if (r.AssetURL == "") == (r.GitHubRepo == "") {
+		return errors.New("config: set exactly one of runtime.asset_url or runtime.github_repo")
+	}
+	if r.GitHubRepo != "" {
+		if !repoName.MatchString(r.GitHubRepo) {
+			return errors.New("config: runtime.github_repo must look like owner/repo")
+		}
+		if r.AssetName == "" {
+			return errors.New("config: runtime.asset_name is required with runtime.github_repo")
+		}
+	}
+	if r.AssetURL != "" && !strings.HasPrefix(r.AssetURL, "https://") {
+		return errors.New("config: runtime.asset_url must use https")
+	}
+	if r.ExeName != "" && filepath.Base(r.ExeName) != r.ExeName {
+		return errors.New("config: runtime.exe_name must be a file name")
+	}
+	if r.Service != "" && !serviceName.MatchString(r.Service) {
+		return errors.New("config: runtime.service has unsupported characters")
+	}
+	if r.Service == "" && (len(r.StopCommand) == 0 || len(r.StartCommand) == 0) {
+		return errors.New("config: runtime.service or both runtime.stop_command and runtime.start_command are required")
 	}
 	return nil
 }

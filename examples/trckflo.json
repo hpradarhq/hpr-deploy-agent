@@ -1,0 +1,35 @@
+{
+  "app": "trckflo",
+  "environment": "prod",
+  "instance": "WHD-NC",
+  "desired": {
+    "source": "file",
+    "path": "C:\\deploy-agent\\trckflo-desired.json"
+  },
+  "runtime": {
+    "type": "exe",
+    "install_dir": "C:\\TRCKFLO",
+    "cache_dir": "C:\\deploy-agent\\trckflo-cache",
+    "github_repo": "plantops/trckflo",
+    "asset_name": "trckflo-{tag}-windows-x64.zip",
+    "token_env": "DEPLOY_AGENT_GITHUB_TOKEN",
+    "stop_command": [
+      "powershell.exe", "-NoProfile", "-NonInteractive", "-Command",
+      "Stop-Process -Name trckflo -Force -ErrorAction SilentlyContinue; Wait-Process -Name trckflo,wr,pr,tkt,io,sync -Timeout 30 -ErrorAction SilentlyContinue"
+    ],
+    "start_command": [
+      "powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
+      "-File", "C:\\TRCKFLO\\Start-TF.ps1"
+    ]
+  },
+  "verify": {
+    "url": "http://127.0.0.1:8093/healthz",
+    "expected_service": "trckflo",
+    "request_timeout_seconds": 5,
+    "startup_timeout_seconds": 90,
+    "retry_interval_seconds": 3
+  },
+  "state_file": "C:\\deploy-agent\\trckflo-state.json",
+  "poll_seconds": 300,
+  "rollback": true
+}
