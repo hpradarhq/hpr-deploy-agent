@@ -88,5 +88,6 @@ GitHub Actions chạy demo này trên mọi push/PR để bảo đảm luồng d
 - `scripts/install-windows.ps1`: Task Scheduler trên Windows.
 - `demo/`: Docker app demo end-to-end.
 - `docs/`: deployment và `/healthz` contract.
+- `docs/exe-runtime.md`: cập nhật app native chạy thẳng (exe, Windows service), ví dụ `examples/trckflo.json`.
 
 > DA hiện là v0.x. Bước tiếp theo là chuyển canonical deployment identity từ Git SHA sang image digest theo STD-CICD v2.

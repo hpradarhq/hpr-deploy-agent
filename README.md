@@ -1,6 +1,6 @@
 # deploy-agent
 
-Small native deployment reconciler for Docker/Compose hosts.
+Small native deployment reconciler for Docker/Compose hosts and for native apps run directly on the host (`runtime.type: exe`, see `docs/exe-runtime.md`).
 
 **Vietnamese:** [README.vi.md](README.vi.md)
 
